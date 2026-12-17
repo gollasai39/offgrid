@@ -1,0 +1,7 @@
+{
+  "name": "offgrid-enforcement",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "description": "OFFGRID native enforcement engine (Android UsageStats + overlay blocker, iOS Screen Time). Not yet built or device-tested."
+}
