@@ -1,0 +1,62 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+      OFFGRID Android enforcement. Permissions and why each is needed:
+      - PACKAGE_USAGE_STATS: read which app is in the foreground (user grants in Settings > Usage access).
+      - SYSTEM_ALERT_WINDOW: show the block screen over a blocked app (user grants "Display over other apps").
+      - FOREGROUND_SERVICE(_SPECIAL_USE): keep the blocker running with a visible notification during a session.
+      - POST_NOTIFICATIONS: show that notification on Android 13+.
+      - RECEIVE_BOOT_COMPLETED: restore an active session and alarms after a reboot.
+      - SCHEDULE_EXACT_ALARM: start scheduled modes on time (user-grantable; we fall back to inexact alarms).
+      We deliberately do NOT use AccessibilityService, QUERY_ALL_PACKAGES or device-admin APIs:
+      each is restricted by Google Play policy for this kind of app.
+    -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!-- Launcher-app visibility only (allowed by Play package-visibility policy without QUERY_ALL_PACKAGES). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <service
+            android:name="com.offgrid.enforcement.BlockerService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Enforces a user-started focus session by detecting and covering apps the user chose to block." />
+        </service>
+
+        <activity
+            android:name="com.offgrid.enforcement.BlockActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.offgrid.block"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen" />
+
+        <receiver
+            android:name="com.offgrid.enforcement.ScheduleAlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name="com.offgrid.enforcement.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>
