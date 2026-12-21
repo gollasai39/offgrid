@@ -5,10 +5,10 @@ import { describeError } from '../../core/errors';
 import { validateModeDraft } from '../../core/modes/validation';
 import { MODE_TEMPLATES } from '../../core/templates';
 import type { ModeDraft } from '../../core/types';
-import { Badge, Banner, Body, Button, Card, ModeIcon, Row, Screen } from '../../ui/components';
+import { Badge, Banner, Body, Button, Card, ModeIcon, Row, Screen, Title } from '../../ui/components';
 import { MODE_TYPE_LABEL } from '../../ui/format';
 import { useOffgrid } from '../../ui/OffgridProvider';
-import { radius, spacing, type, usePalette } from '../../ui/theme';
+import { font, radius, spacing, type, usePalette } from '../../ui/theme';
 import { AppPickerStep, BasicsStep, RulesPreview, TypeStep, WebsiteStep } from '../../ui/wizard/steps';
 
 const STEPS = ['Basics', 'Type', 'Apps', 'Websites', 'Review'] as const;
@@ -77,14 +77,13 @@ export default function ModeEditor() {
     return (
       <Screen edges={[]}>
         <Stack.Screen options={{ title: 'New mode' }} />
-        <Text style={[type.h2, { color: p.text, marginBottom: spacing.sm }]}>Start from a template</Text>
-        <Body muted>Templates fill in suggested apps and websites. You can change everything.</Body>
-        <View style={{ gap: spacing.sm, marginTop: spacing.lg }}>
+        <Title subtitle="Templates fill in suggested apps and websites. You can change everything.">How should this mode help you?</Title>
+        <View style={{ gap: spacing.md }}>
           {MODE_TEMPLATES.map((t) => (
             <Card key={t.key} onPress={() => useTemplate(t.key)} accessibilityLabel={`${t.name} template`}>
-              <Row gap={spacing.md}>
-                <ModeIcon icon={t.icon} colour={t.colour} size={40} />
-                <View style={{ flex: 1 }}>
+              <Row gap={spacing.lg}>
+                <ModeIcon icon={t.icon} colour={t.colour} size={44} />
+                <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[type.h3, { color: p.text }]}>{t.name}</Text>
                   <Body muted small numberOfLines={2}>
                     {t.description}
@@ -130,7 +129,7 @@ export default function ModeEditor() {
 function StepIndicator({ step, onSelect }: { step: number; onSelect: (s: number) => void }) {
   const p = usePalette();
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 6, marginBottom: spacing.lg }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: 'row', gap: 6, marginBottom: spacing.xl }}>
       {STEPS.map((name, i) => (
         <Pressable
           key={name}
@@ -140,8 +139,8 @@ function StepIndicator({ step, onSelect }: { step: number; onSelect: (s: number)
           onPress={() => onSelect(i)}
           style={{ flex: 1, gap: 6 }}
         >
-          <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: i <= step ? p.text : p.border }} />
-          <Text style={[type.caption, { color: i === step ? p.text : p.textMuted }]}>{name}</Text>
+          <View style={{ height: 4, borderRadius: radius.pill, backgroundColor: i <= step ? p.text : p.disabledBg }} />
+          <Text style={[type.small, { fontSize: 12, fontFamily: font.extrabold, color: i === step ? p.text : p.textSecondary }]}>{name}</Text>
         </Pressable>
       ))}
     </View>

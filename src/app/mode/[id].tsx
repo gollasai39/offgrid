@@ -4,7 +4,7 @@ import { Text, View } from 'react-native';
 import { describeError } from '../../core/errors';
 import { validateModeDraft } from '../../core/modes/validation';
 import { formatHHmm, WEEKDAY_SHORT } from '../../core/schedules/time';
-import { Banner, Body, Button, Card, EmptyState, HoldButton, ListRow, Row, Screen, SectionHeader, useConfirm } from '../../ui/components';
+import { Banner, Body, Button, Card, EmptyState, HoldButton, ListGroup, ListRow, Row, Screen, SectionHeader, useConfirm } from '../../ui/components';
 import { dateTime, relativeDate } from '../../ui/format';
 import { useOffgrid, useOffgridState } from '../../ui/OffgridProvider';
 import { spacing, type, usePalette } from '../../ui/theme';
@@ -48,7 +48,7 @@ export default function ModeDetails() {
     setError(null);
     try {
       await app.activation.activate(mode.id, 'REMOTE');
-      router.navigate('/focus');
+      router.navigate('/');
     } catch (e) {
       setError(describeError(e));
     }
@@ -72,13 +72,13 @@ export default function ModeDetails() {
       {error ? <Banner tone="danger" text={error} /> : null}
 
       {enforcing ? (
-        <Banner tone="success" text="This mode is running now. Editing and deleting are locked until the session ends." action={<Button label="Open session" variant="secondary" onPress={() => router.navigate('/focus')} />} />
+        <Banner tone="success" text="This mode is running now. Editing and deleting are locked until the session ends." action={<Button label="Open session" size="sm" variant="secondary" onPress={() => router.navigate('/')} />} />
       ) : otherRunning ? (
         <Banner tone="info" text={`${current?.modeSnapshot.name} is running. End it to start this mode.`} />
       ) : (
         <View style={{ marginBottom: spacing.lg }}>
-          <HoldButton label={`Hold to start ${mode.name}`} colour={mode.colour} onComplete={start} durationMs={app.getConfig().pressAndHoldMs} />
-          <Body muted small style={{ textAlign: 'center', marginTop: 6 }}>
+          <HoldButton label={`Hold to start ${mode.name}`} onComplete={start} durationMs={app.getConfig().pressAndHoldMs} />
+          <Body muted small style={{ textAlign: 'center', marginTop: 10 }}>
             Press and hold to start. A focus session begins immediately.
           </Body>
         </View>
@@ -87,21 +87,21 @@ export default function ModeDetails() {
       <RulesPreview draft={draft} issues={v.issues.filter((i) => i.severity === 'warning')} targetCount={v.targetCount} max={app.getConfig().maxTargetsPerMode} />
 
       <SectionHeader title="Configuration" />
-      <Card style={{ paddingVertical: 4 }}>
+      <ListGroup>
         <ListRow icon="text" label="Name, icon and colour" onPress={enforcing ? undefined : () => edit('Basics')} />
         <ListRow icon="swap-horizontal" label="Mode type" value={mode.modeType === 'BLOCK' ? 'Block' : 'Allow'} onPress={enforcing ? undefined : () => edit('Type')} />
         <ListRow icon="apps" label="Apps" value={String(draft.apps.length)} onPress={enforcing ? undefined : () => edit('Apps')} />
         <ListRow icon="globe-outline" label="Websites" value={mode.allowAllWebsites ? 'All' : String(draft.websites.length)} onPress={enforcing ? undefined : () => edit('Websites')} />
-      </Card>
+      </ListGroup>
       <Body muted small style={{ marginTop: 6 }}>
         Last used: {relativeDate(mode.lastUsedAt)} · Version {mode.version}
       </Body>
 
-      <SectionHeader title="Schedules" action={<Button label="Add" variant="ghost" icon="add" onPress={() => router.push({ pathname: '/schedule/editor', params: { modeId: mode.id } })} style={{ minHeight: 32 }} />} />
+      <SectionHeader title="Schedules" action={<Button label="Add" size="sm" variant="secondary" icon="add" onPress={() => router.push({ pathname: '/schedule/editor', params: { modeId: mode.id } })} />} />
       {schedules.length === 0 ? (
         <Body muted small>No schedules use this mode.</Body>
       ) : (
-        <Card style={{ paddingVertical: 4 }}>
+        <ListGroup>
           {schedules.map((s) => (
             <ListRow
               key={s.id}
@@ -111,15 +111,15 @@ export default function ModeDetails() {
               onPress={() => router.push({ pathname: '/schedule/editor', params: { id: s.id } })}
             />
           ))}
-        </Card>
+        </ListGroup>
       )}
 
       {versions.length > 0 ? (
         <>
           <SectionHeader title="Previous versions" />
-          <Card style={{ paddingVertical: 4 }}>
+          <ListGroup>
             {versions.slice(0, 5).map((ver) => (
-              <Row key={ver.id} style={{ paddingVertical: 8, justifyContent: 'space-between' }}>
+              <Row key={ver.id} style={{ paddingVertical: 14, justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={[type.body, { color: p.text }]}>Version {ver.version} · {ver.snapshot.mode.name}</Text>
                   <Body muted small>
@@ -128,7 +128,8 @@ export default function ModeDetails() {
                 </View>
                 <Button
                   label="Restore"
-                  variant="ghost"
+                  size="sm"
+                  variant="secondary"
                   disabled={enforcing}
                   onPress={async () => {
                     const ok = await confirm({ title: `Restore version ${ver.version}?`, body: 'Your current setup is kept as a new previous version.', confirmLabel: 'Restore' });
@@ -137,12 +138,12 @@ export default function ModeDetails() {
                 />
               </Row>
             ))}
-          </Card>
+          </ListGroup>
         </>
       ) : null}
 
       <SectionHeader title="Manage" />
-      <Card style={{ paddingVertical: 4 }}>
+      <ListGroup>
         <ListRow
           icon="copy-outline"
           label="Duplicate mode"
@@ -169,7 +170,7 @@ export default function ModeDetails() {
             });
           }}
         />
-      </Card>
+      </ListGroup>
     </Screen>
   );
 }

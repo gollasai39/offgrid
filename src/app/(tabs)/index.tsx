@@ -1,210 +1,285 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
-import React, { useMemo, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { EnforcementStatus } from '../../core/enforcement/EnforcementEngine';
 import { describeError } from '../../core/errors';
-import type { ModeSort, ModeSummary } from '../../core/modes/ModeService';
-import { MODE_TEMPLATES } from '../../core/templates';
-import {
-  Badge,
-  Banner,
-  Body,
-  Button,
-  Card,
-  Chip,
-  EmptyState,
-  IconButton,
-  ModeIcon,
-  Row,
-  Screen,
-  SectionHeader,
-  SimulatedBanner,
-  Title,
-  useConfirm,
-} from '../../ui/components';
-import { MODE_TYPE_LABEL, plural, relativeDate } from '../../ui/format';
-import { useOffgrid, useOffgridState } from '../../ui/OffgridProvider';
-import { radius, spacing, type, usePalette } from '../../ui/theme';
+import { Badge, Banner, Button, FadeIn, HoldButton, LinkButton, Row, SimulatedPill, useConfirm } from '../../ui/components';
+import { OffgridDevice, PageDots } from '../../ui/Device';
+import { elapsedLabel, hoursMinutes, plural, SOURCE_LABEL, timeOf } from '../../ui/format';
+import { hasOnboarded } from '../../ui/onboarding';
+import { useNow, useOffgrid, useOffgridState } from '../../ui/OffgridProvider';
+import { font, radius, SCREEN_MARGIN, softShadow, spacing, type, usePalette } from '../../ui/theme';
 
-const SORTS: { key: ModeSort; label: string }[] = [
-  { key: 'lastUsed', label: 'Recent' },
-  { key: 'name', label: 'Name' },
-  { key: 'created', label: 'Newest' },
-  { key: 'targets', label: 'Most targets' },
-];
-
-export default function ModesDashboard() {
+/**
+ * Home: the OFFGRID device is the centre of attention. Idle, it shows the
+ * selected mode with arrows to switch between modes and a hold-to-start
+ * control. During a session it shows the running time and the controls to
+ * end it.
+ */
+export default function HomeScreen() {
   const app = useOffgrid();
-  const { version, simulated, startup } = useOffgridState();
+  const { simulated, startup, version } = useOffgridState();
   const p = usePalette();
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<ModeSort>('lastUsed');
+  const now = useNow();
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState<EnforcementStatus | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmNode, confirm] = useConfirm();
 
+  const session = app.sessions.current();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const modes = useMemo(() => app.modes.list({ search, sort }), [app, search, sort, version]);
-  const total = app.db.snapshot.modes.length;
-  const max = app.getConfig().maxModesPerUser;
-  const canCreate = total < max;
+  const modes = useMemo(() => app.modes.list({ sort: 'created' }), [app, version]);
+  const cfg = app.getConfig();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const todaySeconds = useMemo(() => app.analytics.summary({ days: 1 }).daily[0]?.seconds ?? 0, [app, version]);
 
-  const create = () => {
-    if (!canCreate) {
-      setError(`You have ${max} modes, the maximum. Delete or reuse one to create another.`);
-      return;
-    }
-    router.push('/mode/editor');
-  };
-
-  const duplicate = async (m: ModeSummary) => {
-    setError(null);
-    try {
-      const copy = await app.modes.duplicate(m.mode.id);
-      router.push({ pathname: '/mode/[id]', params: { id: copy.id } });
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
-
-  const remove = async (m: ModeSummary) => {
-    setError(null);
-    if (m.isEnforcing) {
-      setError(`${m.mode.name} is running. End the session before deleting it.`);
-      return;
-    }
-    const ok = await confirm({
-      title: `Delete ${m.mode.name}?`,
-      body:
-        m.scheduleCount > 0
-          ? `This also deletes ${plural(m.scheduleCount, 'schedule')} that use this mode. Your focus history is kept.`
-          : 'Your focus history for this mode is kept.',
-      confirmLabel: 'Delete mode',
-      destructive: true,
+  useEffect(() => {
+    hasOnboarded().then((done) => {
+      if (!done) router.push({ pathname: '/permissions', params: { onboarding: '1' } });
     });
-    if (!ok) return;
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    app.enforcement
+      .getStatus()
+      .then((s) => live && setStatus(s))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [app, session?.id, session?.sessionStatus]);
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setError(null);
+    setBusy(true);
     try {
-      await app.modes.delete(m.mode.id);
+      await fn();
     } catch (e) {
       setError(describeError(e));
+    } finally {
+      setBusy(false);
     }
   };
 
+  const endSession = async () => {
+    if (!session) return;
+    await act(async () => {
+      await app.sessions.requestUnlock('APP');
+      const scheduled = !!session.plannedEndAt;
+      const ok = await confirm({
+        title: `End ${session.modeSnapshot.name}?`,
+        body: scheduled
+          ? `This ends today's scheduled session now, before ${timeOf(session.plannedEndAt as string)}.`
+          : 'Your apps and websites will be available again.',
+        bullets: scheduled
+          ? [
+              'This scheduled session will not restart today.',
+              `If you start another session now, it will not end automatically at ${timeOf(session.plannedEndAt as string)}. It runs until you end it.`,
+            ]
+          : undefined,
+        confirmLabel: 'End session',
+        destructive: true,
+      });
+      if (ok) await app.activation.deactivate('APP');
+      else await app.sessions.cancelUnlock();
+    });
+  };
+
+  // Default to the most recently used mode; arrows then move through all modes.
+  const recent = modes.reduce((best, m, i) => ((m.mode.lastUsedAt ?? '') > (modes[best]?.mode.lastUsedAt ?? '') ? i : best), 0);
+  const picked = modes.findIndex((m) => m.mode.id === selectedId);
+  const index = picked >= 0 ? picked : recent;
+  const current = modes[index];
+  const step = (d: number) => {
+    if (modes.length < 2) return;
+    setSelectedId(modes[(index + d + modes.length) % modes.length].mode.id);
+  };
+
+  // ---------- Active session ----------
+  if (session) {
+    const elapsed = app.sessions.elapsedSeconds(session, now);
+    const remaining = session.plannedEndAt ? Math.max(0, Math.floor((Date.parse(session.plannedEndAt) - now.getTime()) / 1000)) : null;
+    const endCheck = app.sessions.canEndFromApp();
+    const unhealthy = !session.enforcementHealthy || (status?.problems.length ?? 0) > 0;
+    return (
+      <HomeFrame>
+        {confirmNode}
+        <View style={{ alignItems: 'center', gap: spacing.xs }}>
+          <Text style={[type.body, { fontFamily: font.bold, color: p.textSecondary }]}>You've been offgrid for</Text>
+          <Text accessibilityLabel={`Elapsed ${Math.floor(elapsed / 60)} minutes`} style={[type.display, { color: p.text, fontVariant: ['tabular-nums'] }]}>
+            {elapsedLabel(elapsed)}
+          </Text>
+        </View>
+
+        {error ? <View style={{ marginTop: spacing.lg }}><Banner tone="danger" text={error} /></View> : null}
+        {unhealthy ? (
+          <View style={{ marginTop: spacing.lg }}>
+            <Banner
+              tone="warning"
+              text={session.failureReason ?? status?.problems.join(' ') ?? 'Restrictions may not be fully applied.'}
+              action={<Button label="Check permissions" size="sm" variant="secondary" onPress={() => router.push('/permissions')} />}
+            />
+          </View>
+        ) : null}
+
+        <View style={{ alignItems: 'center', marginVertical: spacing.xl }}>
+          <OffgridDevice active size={220} />
+        </View>
+
+        <FadeIn style={{ alignItems: 'center', gap: spacing.sm }}>
+          <Text style={[type.title, { color: p.text, textAlign: 'center' }]}>{session.modeSnapshot.name}</Text>
+          <Text style={[type.body, { fontFamily: font.bold, color: p.textSecondary, textAlign: 'center' }]}>
+            {session.sessionStatus === 'ACTIVATING' ? 'Starting… · ' : ''}Started {timeOf(session.startedAt)}
+            {remaining !== null ? ` · Ends ${timeOf(session.plannedEndAt as string)}` : ' · Runs until you end it'}
+          </Text>
+          <Row style={{ flexWrap: 'wrap', justifyContent: 'center', marginTop: spacing.xs }} gap={6}>
+            <Badge label={SOURCE_LABEL[session.activationSource]} tone={session.activationSource === 'SIMULATION' ? 'simulated' : 'neutral'} icon={session.activationSource === 'SIMULATION' ? 'flask-outline' : undefined} />
+            {session.strict ? <Badge label="Strict" icon="lock-closed" /> : null}
+            {remaining !== null ? <Badge label={`${hoursMinutes(remaining)} left`} icon="time-outline" /> : null}
+          </Row>
+          {session.plannedEndAt ? (
+            <Text style={[type.small, { color: p.textSecondary, textAlign: 'center', marginTop: spacing.sm, paddingHorizontal: spacing.md }]}>
+              Ending early finishes today's scheduled session. It won't restart, and a new session won't inherit this end time.
+            </Text>
+          ) : null}
+        </FadeIn>
+
+        <View style={{ flexGrow: 1, minHeight: spacing.xl }} />
+
+        {endCheck.allowed ? (
+          <HoldButton label="Hold to end session" variant="solid" durationMs={cfg.pressAndHoldMs} disabled={busy} onComplete={endSession} />
+        ) : (
+          <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start', backgroundColor: p.surface, borderRadius: radius.lg, padding: spacing.lg, ...softShadow(p) }}>
+            <Ionicons name="lock-closed" size={18} color={p.text} style={{ marginTop: 1 }} />
+            <Text style={[type.small, { color: p.text, flex: 1 }]}>{endCheck.reason}</Text>
+          </View>
+        )}
+        <View style={{ alignItems: 'center', marginTop: spacing.sm }}>
+          <LinkButton label={`Emergency unlock · ${app.emergency.remaining()} left`} muted onPress={() => router.push('/emergency')} />
+          {cfg.devSimulatorEnabled ? (
+            <LinkButton label="End Focus (simulated hardware tap)" icon="flask-outline" muted onPress={() => act(() => app.activation.deactivate('SIMULATED_HARDWARE'))} />
+          ) : null}
+          {simulated || status?.isSimulated ? <SimulatedPill /> : null}
+        </View>
+      </HomeFrame>
+    );
+  }
+
+  // ---------- No modes ----------
+  if (!current) {
+    return (
+      <HomeFrame>
+        <TodayPill seconds={todaySeconds} />
+        <View style={{ alignItems: 'center', marginTop: spacing.xxl, marginBottom: spacing.xl }}>
+          <OffgridDevice size={220} />
+        </View>
+        <Text style={[type.title, { color: p.text, textAlign: 'center' }]}>No modes yet</Text>
+        <Text style={[type.body, { fontFamily: font.bold, color: p.textSecondary, textAlign: 'center', marginTop: spacing.sm }]}>
+          A mode is the set of apps and websites to block while you're offgrid.
+        </Text>
+        <View style={{ flexGrow: 1, minHeight: spacing.xl }} />
+        <Button label="Create your first mode" onPress={() => router.push('/mode/editor')} />
+      </HomeFrame>
+    );
+  }
+
+  // ---------- Idle ----------
+  const m = current;
+  const verb = m.mode.modeType === 'BLOCK' ? 'Blocks' : 'Allows only';
+  const sites = m.mode.allowAllWebsites ? 'all sites' : plural(m.websiteCount, 'site');
   return (
-    <Screen>
+    <HomeFrame>
       {confirmNode}
-      <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <Title subtitle={`${total} of ${max} modes`}>Modes</Title>
-        <Button label="Create" icon="add" onPress={create} disabled={!canCreate} style={{ minHeight: 40 }} />
+      <TodayPill seconds={todaySeconds} />
+      {startup?.recovery.message ? <View style={{ marginTop: spacing.lg }}><Banner tone="warning" text={startup.recovery.message} /></View> : null}
+      {error ? <View style={{ marginTop: spacing.lg }}><Banner tone="danger" text={error} /></View> : null}
+
+      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: spacing.xl }}>
+        <Arrow dir="back" onPress={() => step(-1)} hidden={modes.length < 2} />
+        <OffgridDevice key={m.mode.id} size={220} />
+        <Arrow dir="forward" onPress={() => step(1)} hidden={modes.length < 2} />
+      </View>
+
+      <Row style={{ justifyContent: 'center', marginTop: spacing.md }} gap={10}>
+        <PageDots count={modes.length} index={index} />
+        {modes.length < cfg.maxModesPerUser ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Create a mode" hitSlop={10} onPress={() => router.push('/mode/editor')}>
+            <Ionicons name="add" size={18} color={p.text} />
+          </Pressable>
+        ) : null}
       </Row>
 
-      {simulated ? <SimulatedBanner text="Development simulator: apps are mock data and nothing is blocked on this device." /> : null}
-      {startup?.recovery.message ? <Banner tone="warning" text={startup.recovery.message} /> : null}
-      {error ? <Banner tone="danger" text={error} /> : null}
+      <FadeIn key={m.mode.id} style={{ alignItems: 'center', marginTop: spacing.xl, gap: spacing.xs }}>
+        <Text numberOfLines={1} style={[type.display, { color: p.text, textAlign: 'center' }]}>
+          {m.mode.name}
+        </Text>
+        <Text style={[type.body, { fontSize: 17, fontFamily: font.bold, color: p.textSecondary, textAlign: 'center' }]}>
+          {verb} {plural(m.appCount, 'app')} and {sites}
+        </Text>
+        <LinkButton label="Manage modes" chevron onPress={() => router.navigate({ pathname: '/routines', params: { tab: 'modes' } })} style={{ marginTop: spacing.md }} />
+      </FadeIn>
 
-      {total > 0 ? (
-        <>
-          <View
-            style={{
-              flexDirection: 'row',
-              alignItems: 'center',
-              gap: spacing.sm,
-              backgroundColor: p.surface,
-              borderRadius: radius.md,
-              borderWidth: 1,
-              borderColor: p.border,
-              paddingHorizontal: spacing.md,
-              minHeight: 44,
-            }}
-          >
-            <Ionicons name="search" size={18} color={p.textMuted} />
-            <TextInput
-              accessibilityLabel="Search modes"
-              placeholder="Search modes"
-              placeholderTextColor={p.textMuted}
-              value={search}
-              onChangeText={setSearch}
-              style={[type.body, { flex: 1, color: p.text }]}
-            />
-            {search ? <IconButton icon="close-circle" label="Clear search" onPress={() => setSearch('')} /> : null}
-          </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing.sm, paddingVertical: spacing.md }}>
-            {SORTS.map((s) => (
-              <Chip key={s.key} label={s.label} selected={sort === s.key} onPress={() => setSort(s.key)} />
-            ))}
-          </ScrollView>
-        </>
-      ) : null}
+      <View style={{ flexGrow: 1, minHeight: spacing.xl }} />
 
-      {total === 0 ? (
-        <>
-          <EmptyState
-            icon="layers-outline"
-            title="Create your first mode"
-            body="A mode is a set of apps and websites to block, or the only ones to allow, while you focus."
-            action={<Button label="Create mode" icon="add" onPress={create} />}
-          />
-          <SectionHeader title="Start from a template" />
-          <View style={{ gap: spacing.sm }}>
-            {MODE_TEMPLATES.map((t) => (
-              <Card key={t.key} onPress={() => router.push({ pathname: '/mode/editor', params: { template: t.key } })} accessibilityLabel={`Use template ${t.name}`}>
-                <Row gap={spacing.md}>
-                  <ModeIcon icon={t.icon} colour={t.colour} size={40} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[type.h3, { color: p.text }]}>{t.name}</Text>
-                    <Body muted small numberOfLines={2}>
-                      {t.description}
-                    </Body>
-                  </View>
-                  <Badge label={MODE_TYPE_LABEL[t.modeType]} />
-                </Row>
-              </Card>
-            ))}
-          </View>
-        </>
-      ) : modes.length === 0 ? (
-        <EmptyState icon="search" title="No matches" body={`No modes match “${search}”.`} />
-      ) : (
-        <View style={{ gap: spacing.md }}>
-          {modes.map((m) => (
-            <ModeCard key={m.mode.id} m={m} onDuplicate={() => duplicate(m)} onDelete={() => remove(m)} canDuplicate={canCreate} />
-          ))}
+      <HoldButton
+        label="Hold to go offgrid"
+        holdingLabel={`Starting ${m.mode.name}…`}
+        durationMs={cfg.pressAndHoldMs}
+        disabled={busy}
+        onComplete={() => act(() => app.activation.activate(m.mode.id, 'REMOTE'))}
+      />
+      {cfg.devSimulatorEnabled ? (
+        <View style={{ alignItems: 'center', marginTop: spacing.sm }}>
+          <LinkButton label="Simulate hardware tap" icon="flask-outline" muted onPress={() => act(() => app.activation.simulateHardwareTap(m.mode.id))} />
+          {simulated ? <SimulatedPill /> : null}
         </View>
-      )}
-    </Screen>
+      ) : null}
+    </HomeFrame>
   );
 }
 
-function ModeCard({ m, onDuplicate, onDelete, canDuplicate }: { m: ModeSummary; onDuplicate: () => void; onDelete: () => void; canDuplicate: boolean }) {
+function HomeFrame({ children }: { children: React.ReactNode }) {
   const p = usePalette();
-  const open = () => router.push({ pathname: '/mode/[id]', params: { id: m.mode.id } });
-  const edit = () => router.push({ pathname: '/mode/editor', params: { id: m.mode.id } });
   return (
-    <Card onPress={open} accessibilityLabel={`${m.mode.name}, ${MODE_TYPE_LABEL[m.mode.modeType]} mode, ${plural(m.appCount, 'app')}, ${plural(m.websiteCount, 'website')}${m.isEnforcing ? ', active now' : ''}`}>
-      <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
-        <ModeIcon icon={m.mode.icon} colour={m.mode.colour} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Row style={{ flexWrap: 'wrap' }}>
-            <Text style={[type.h3, { color: p.text }]} numberOfLines={1}>
-              {m.mode.name}
-            </Text>
-            {m.isEnforcing ? <Badge label="Active" tone="success" icon="radio-button-on" /> : null}
-          </Row>
-          <Row style={{ flexWrap: 'wrap' }} gap={6}>
-            <Badge label={m.mode.modeType === 'BLOCK' ? 'Block' : 'Allow only'} icon={m.mode.modeType === 'BLOCK' ? 'ban' : 'checkmark-circle'} />
-            <Badge label={plural(m.appCount, 'app')} icon="apps" />
-            <Badge label={m.mode.allowAllWebsites ? 'All websites' : plural(m.websiteCount, 'site')} icon="globe-outline" />
-            {m.enabledScheduleCount > 0 ? <Badge label={`${plural(m.enabledScheduleCount, 'schedule')}`} tone="info" icon="calendar" /> : null}
-          </Row>
-          <Body muted small>
-            {relativeDate(m.mode.lastUsedAt)}
-          </Body>
-        </View>
-      </Row>
-      <Row style={{ justifyContent: 'flex-end', marginTop: spacing.sm }} gap={0}>
-        <IconButton icon="create-outline" label={`Edit ${m.mode.name}`} onPress={edit} />
-        {canDuplicate ? <IconButton icon="copy-outline" label={`Duplicate ${m.mode.name}`} onPress={onDuplicate} /> : null}
-        <IconButton icon="trash-outline" label={`Delete ${m.mode.name}`} onPress={onDelete} colour={m.isEnforcing ? p.textMuted : p.danger} />
-      </Row>
-    </Card>
+    <SafeAreaView style={{ flex: 1, backgroundColor: p.bg }} edges={['top']}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: SCREEN_MARGIN, paddingTop: spacing.xl, paddingBottom: spacing.xl }} showsVerticalScrollIndicator={false}>
+        {children}
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+function TodayPill({ seconds }: { seconds: number }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${hoursMinutes(seconds)} offgrid today. Open activity.`}
+      onPress={() => router.navigate('/activity')}
+      style={({ pressed }) => ({ alignSelf: 'center', flexDirection: 'row', alignItems: 'baseline', gap: 10, backgroundColor: p.surface, borderRadius: radius.lg, paddingHorizontal: spacing.xl, paddingVertical: spacing.md + 2, opacity: pressed ? 0.7 : 1, ...softShadow(p) })}
+    >
+      <Text style={[type.h2, { color: p.text, fontVariant: ['tabular-nums'] }]}>{hoursMinutes(seconds)}</Text>
+      <Text style={[type.body, { fontFamily: font.extrabold, color: p.textSecondary }]}>today</Text>
+    </Pressable>
+  );
+}
+
+function Arrow({ dir, onPress, hidden }: { dir: 'back' | 'forward'; onPress: () => void; hidden?: boolean }) {
+  const p = usePalette();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={dir === 'back' ? 'Previous mode' : 'Next mode'}
+      disabled={hidden}
+      hitSlop={12}
+      onPress={onPress}
+      style={({ pressed }) => ({ width: 36, height: 48, alignItems: 'center', justifyContent: 'center', opacity: hidden ? 0 : pressed ? 0.4 : 1 })}
+    >
+      <Ionicons name={dir === 'back' ? 'chevron-back' : 'chevron-forward'} size={30} color={p.text} />
+    </Pressable>
   );
 }

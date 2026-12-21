@@ -66,25 +66,25 @@ export default function StrictModeScreen() {
       <SectionHeader title="What Strict Mode does" />
       <Card>
         {STRICT_MODE_WARNING.map((w) => (
-          <Row key={w} style={{ alignItems: 'flex-start', paddingVertical: 4 }}>
-            <Ionicons name="alert-circle-outline" size={16} color={p.warning} style={{ marginTop: 2 }} />
+          <Row key={w} gap={10} style={{ alignItems: 'flex-start', paddingVertical: 5 }}>
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: p.text, marginTop: 8 }} />
             <Text style={[type.small, { color: p.text, flex: 1 }]}>{w}</Text>
           </Row>
         ))}
       </Card>
 
-      <SectionHeader title="Permission health" action={<Button label="Recheck" variant="ghost" onPress={load} style={{ minHeight: 32 }} />} />
+      <SectionHeader title="Permission health" action={<Button label="Recheck" size="sm" variant="secondary" onPress={load} />} />
       {readiness.ready ? (
         <Banner tone="success" text="Everything Strict Mode relies on is in place." />
       ) : (
-        <Banner tone="warning" text={`Missing: ${readiness.missing.map((m) => m.label).join(', ')}. Sessions cannot be enforced until these are granted.`} action={<Button label="Fix permissions" variant="secondary" onPress={() => router.push('/permissions')} />} />
+        <Banner tone="warning" text={`Missing: ${readiness.missing.map((m) => m.label).join(', ')}. Sessions cannot be enforced until these are granted.`} action={<Button label="Fix permissions" size="sm" variant="secondary" onPress={() => router.push('/permissions')} />} />
       )}
       <Card>
         {readiness.permissions.map((perm) => (
-          <Row key={perm.permissionName} style={{ paddingVertical: 6, alignItems: 'flex-start' }}>
-            <Ionicons name={perm.status === 'GRANTED' ? 'checkmark-circle' : 'close-circle'} size={18} color={perm.status === 'GRANTED' ? p.success : p.danger} />
+          <Row key={perm.permissionName} gap={spacing.md} style={{ paddingVertical: 8, alignItems: 'flex-start' }}>
+            <Ionicons name={perm.status === 'GRANTED' ? 'checkmark-circle' : 'close-circle-outline'} size={20} color={perm.status === 'GRANTED' ? p.text : p.danger} />
             <View style={{ flex: 1 }}>
-              <Text style={[type.body, { color: p.text }]}>{perm.label}</Text>
+              <Text style={[type.h3, { fontSize: 17, color: p.text }]}>{perm.label}</Text>
               <Body muted small>{perm.explanation}</Body>
             </View>
           </Row>
@@ -94,9 +94,10 @@ export default function StrictModeScreen() {
       <SectionHeader title="Platform limits" />
       <Card>
         {readiness.limitations.map((l) => (
-          <Text key={l} style={[type.small, { color: p.textSecondary, marginBottom: 6 }]}>
-            • {l}
-          </Text>
+          <Row key={l} gap={10} style={{ alignItems: 'flex-start', marginBottom: 8 }}>
+            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: p.textSecondary, marginTop: 8 }} />
+            <Text style={[type.small, { color: p.textSecondary, flex: 1 }]}>{l}</Text>
+          </Row>
         ))}
       </Card>
     </Screen>

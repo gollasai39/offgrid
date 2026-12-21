@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, View } from 'react-native';
 import { describeError } from '../core/errors';
-import { Banner, Body, Button, Card, Row, Screen, SectionHeader, useConfirm } from '../ui/components';
+import { Banner, Body, Button, Card, ListGroup, Row, Screen, SectionHeader, useConfirm } from '../ui/components';
 import { dateTime } from '../ui/format';
 import { useOffgrid, useOffgridState } from '../ui/OffgridProvider';
 import { spacing, type, usePalette } from '../ui/theme';
@@ -50,10 +50,10 @@ export default function EmergencyScreen() {
     <Screen edges={['bottom']}>
       {confirmNode}
       {error ? <Banner tone="danger" text={error} /> : null}
-      {done ? <Banner tone="success" text={done} action={<Button label="Done" variant="secondary" onPress={() => router.back()} />} /> : null}
+      {done ? <Banner tone="success" text={done} action={<Button label="Done" size="sm" variant="secondary" onPress={() => router.back()} />} /> : null}
 
-      <Card style={{ alignItems: 'center', paddingVertical: spacing.xl }}>
-        <Text style={[type.caption, { color: p.textMuted }]}>EMERGENCY UNLOCKS LEFT</Text>
+      <Card style={{ alignItems: 'center', paddingVertical: spacing.xxl }}>
+        <Text style={[type.caption, { color: p.textSecondary }]}>EMERGENCY UNLOCKS LEFT</Text>
         <Text accessibilityLabel={`${remaining} emergency unlocks left`} style={[type.mono, { color: p.text }]}>
           {remaining}
         </Text>
@@ -66,7 +66,7 @@ export default function EmergencyScreen() {
 
       <View style={{ marginTop: spacing.lg }}>
         {session ? (
-          <Button label={`Unlock ${session.modeSnapshot.name} now`} variant="danger" icon="medkit" onPress={use} loading={busy} disabled={remaining <= 0} />
+           <Button label={`Unlock ${session.modeSnapshot.name} now`} variant="danger" onPress={use} loading={busy} disabled={remaining <= 0} />
         ) : (
           <Banner tone="info" text="No session is running. Emergency unlocks can only be used during a session." />
         )}
@@ -79,11 +79,11 @@ export default function EmergencyScreen() {
       {history.length === 0 ? (
         <Body muted small>No emergency unlocks used.</Body>
       ) : (
-        <Card style={{ paddingVertical: 4 }}>
+        <ListGroup>
           {history.map((h) => {
             const s = app.db.snapshot.sessions.find((x) => x.id === h.sessionId);
             return (
-              <Row key={h.id} style={{ paddingVertical: 8, justifyContent: 'space-between' }}>
+              <Row key={h.id} style={{ paddingVertical: 14, justifyContent: 'space-between' }}>
                 <View style={{ flex: 1 }}>
                   <Text style={[type.body, { color: p.text }]}>{s?.modeSnapshot.name ?? 'Session'}</Text>
                   <Body muted small>{dateTime(h.createdAt)}</Body>
@@ -94,7 +94,7 @@ export default function EmergencyScreen() {
               </Row>
             );
           })}
-        </Card>
+        </ListGroup>
       )}
     </Screen>
   );

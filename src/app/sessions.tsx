@@ -21,17 +21,17 @@ export default function SessionsScreen() {
       {list.length === 0 ? (
         <EmptyState icon="time-outline" title="No sessions" body="Sessions you start appear here." />
       ) : (
-        <View style={{ gap: spacing.sm }}>
+        <View style={{ gap: spacing.md }}>
           {list.map((s) => {
             const emergency = emergencyBySession.get(s.id);
             return (
               <Card key={s.id}>
-                <Row gap={spacing.md} style={{ alignItems: 'flex-start' }}>
-                  <ModeIcon icon={s.modeSnapshot.icon} colour={s.modeSnapshot.colour} size={36} />
+                <Row gap={spacing.lg} style={{ alignItems: 'flex-start' }}>
+                  <ModeIcon icon={s.modeSnapshot.icon} colour={s.modeSnapshot.colour} size={44} />
                   <View style={{ flex: 1, gap: 4 }}>
                     <Row style={{ justifyContent: 'space-between' }}>
                       <Text style={[type.h3, { color: p.text }]}>{s.modeSnapshot.name}</Text>
-                      <Text style={[type.body, { color: p.text, fontVariant: ['tabular-nums'] }]}>
+                      <Text style={[type.h3, { color: p.text, fontVariant: ['tabular-nums'] }]}>
                         {s.durationSeconds !== null ? formatDuration(s.durationSeconds) : 'Running'}
                       </Text>
                     </Row>

@@ -11,6 +11,10 @@ import { describeError } from '../../core/errors';
 import {
   Badge,
   Banner,
+  Checkbox,
+  ListGroup,
+  Radio,
+  SearchField,
   Body,
   Button,
   Card,
@@ -27,7 +31,7 @@ import {
   ToggleRow,
 } from '../components';
 import { useOffgrid } from '../OffgridProvider';
-import { radius, spacing, type, usePalette, withAlpha } from '../theme';
+import { radius, softShadow, spacing, type, usePalette } from '../theme';
 import { plural } from '../format';
 
 export interface StepProps {
@@ -66,7 +70,7 @@ export function BasicsStep({ draft, setDraft, issues }: StepProps) {
         maxLength={200}
         style={{ minHeight: 80, textAlignVertical: 'top' }}
       />
-      <Text style={[type.caption, { color: p.textSecondary, marginBottom: spacing.sm }]}>Icon</Text>
+      <Text style={[type.label, { fontSize: 15, color: p.text, marginBottom: spacing.sm }]}>Icon</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.lg }}>
         {MODE_ICONS.map((icon) => {
           const selected = draft.icon === icon;
@@ -78,22 +82,21 @@ export function BasicsStep({ draft, setDraft, issues }: StepProps) {
               accessibilityState={{ selected }}
               onPress={() => setDraft({ ...draft, icon })}
               style={{
-                width: 48,
-                height: 48,
+                width: 52,
+                height: 52,
                 borderRadius: radius.md,
                 alignItems: 'center',
                 justifyContent: 'center',
-                backgroundColor: selected ? withAlpha(draft.colour, 0.2) : p.surface,
-                borderWidth: selected ? 2 : 1,
-                borderColor: selected ? draft.colour : p.border,
+                backgroundColor: selected ? p.accent : p.surface,
               }}
             >
-              <Ionicons name={icon as IconName} size={22} color={selected ? draft.colour : p.textSecondary} />
+              <Ionicons name={icon as IconName} size={22} color={selected ? p.accentText : p.text} />
             </Pressable>
           );
         })}
       </View>
-      <Text style={[type.caption, { color: p.textSecondary, marginBottom: spacing.sm }]}>Colour</Text>
+      <Text style={[type.label, { fontSize: 15, color: p.text, marginBottom: 2 }]}>Colour</Text>
+      <Text style={[type.small, { color: p.textSecondary, marginBottom: spacing.md }]}>A small accent dot that helps you tell modes apart.</Text>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
         {MODE_COLOURS.map((colour) => {
           const selected = draft.colour.toUpperCase() === colour.toUpperCase();
@@ -110,7 +113,8 @@ export function BasicsStep({ draft, setDraft, issues }: StepProps) {
                 borderRadius: 20,
                 backgroundColor: colour,
                 borderWidth: 3,
-                borderColor: selected ? p.text : 'transparent',
+                borderColor: selected ? p.text : p.bg,
+                opacity: selected ? 1 : 0.85,
               }}
             />
           );
@@ -152,7 +156,7 @@ export function TypeStep({ draft, setDraft }: StepProps) {
   );
 }
 
-function TypeOption({ selected, icon, title, body, colour, onPress }: { selected: boolean; icon: IconName; title: string; body: string; colour: string; onPress: () => void }) {
+function TypeOption({ selected, icon, title, body, onPress }: { selected: boolean; icon: IconName; title: string; body: string; colour: string; onPress: () => void }) {
   const p = usePalette();
   return (
     <Pressable
@@ -160,21 +164,23 @@ function TypeOption({ selected, icon, title, body, colour, onPress }: { selected
       accessibilityState={{ checked: selected }}
       onPress={onPress}
       style={{
-        padding: spacing.lg,
+        padding: spacing.xl - 4,
         borderRadius: radius.lg,
-        borderWidth: selected ? 2 : 1,
-        borderColor: selected ? colour : p.border,
-        backgroundColor: selected ? withAlpha(colour, 0.08) : p.surface,
+        borderWidth: 2,
+        borderColor: selected ? p.text : 'transparent',
+        backgroundColor: p.surface,
         flexDirection: 'row',
-        gap: spacing.md,
+        alignItems: 'center',
+        gap: spacing.lg,
+        ...softShadow(p),
       }}
     >
-      <Ionicons name={icon} size={26} color={selected ? colour : p.textSecondary} />
+      <Ionicons name={icon} size={24} color={p.text} />
       <View style={{ flex: 1 }}>
         <Text style={[type.h3, { color: p.text }]}>{title}</Text>
         <Text style={[type.small, { color: p.textSecondary, marginTop: 4 }]}>{body}</Text>
       </View>
-      <Ionicons name={selected ? 'radio-button-on' : 'radio-button-off'} size={22} color={selected ? colour : p.textMuted} />
+      <Radio checked={selected} />
     </Pressable>
   );
 }
@@ -224,8 +230,9 @@ export function AppPickerStep({ draft, setDraft }: StepProps) {
   return (
     <View>
       {catalog.isMock ? <SimulatedBanner text="Simulated app list (mock data). In the Android build this list comes from the apps installed on the phone." /> : null}
-      <Text style={[type.small, { color: p.textSecondary, marginBottom: spacing.md }]}>
-        {draft.modeType === 'BLOCK' ? 'Pick the apps to block.' : 'Pick the apps that stay available.'} {plural(draft.apps.length, 'app')} selected · {total}/{max} targets used
+      <Text style={[type.h2, { color: p.text, textAlign: 'center' }]}>{draft.modeType === 'BLOCK' ? 'Select apps to block' : 'Select apps to allow'}</Text>
+      <Text style={[type.small, { color: p.textSecondary, textAlign: 'center', marginTop: 4, marginBottom: spacing.xl }]}>
+        {plural(draft.apps.length, 'app')} selected · {total}/{max} targets used
       </Text>
 
       {draft.apps.length > 0 ? (
@@ -236,16 +243,17 @@ export function AppPickerStep({ draft, setDraft }: StepProps) {
               accessibilityRole="button"
               accessibilityLabel={`Remove ${a.applicationName}`}
               onPress={() => removeKey(appKey(a))}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: p.surfaceAlt, borderRadius: radius.pill, paddingLeft: 10, paddingRight: 6, minHeight: 32 }}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: p.accent, borderRadius: radius.pill, paddingLeft: 14, paddingRight: 10, minHeight: 36 }}
             >
-              <Text style={[type.small, { color: p.text }]}>{a.applicationName}</Text>
-              <Ionicons name="close" size={14} color={p.textSecondary} />
+              <Text style={[type.small, { color: p.accentText }]}>{a.applicationName}</Text>
+              <Ionicons name="close" size={14} color={p.accentText} />
             </Pressable>
           ))}
         </View>
       ) : null}
 
-      <SearchBox value={query} onChange={setQuery} placeholder="Search apps" />
+      <SearchField value={query} onChange={setQuery} placeholder="Search apps" style={{ marginBottom: spacing.sm }} />
+      {apps ? <Text style={[type.small, { color: p.textSecondary, marginTop: spacing.md }]}>Found {plural(filtered.length, 'app')}</Text> : null}
 
       {error ? (
         <Banner tone="danger" text={`Could not load your apps: ${error}`} action={<Button label="Try again" variant="secondary" onPress={() => setAttempt((x) => x + 1)} />} />
@@ -264,11 +272,11 @@ export function AppPickerStep({ draft, setDraft }: StepProps) {
           return (
             <View key={cat}>
               <SectionHeader title={`${CATEGORY_LABELS[cat]} · ${inCat.length}`} />
-              <Card style={{ paddingVertical: 4 }}>
+              <View style={{ gap: spacing.sm }}>
                 {inCat.map((a) => (
                   <AppRow key={a.key} app={a} selected={selected.has(a.key)} onPress={() => toggle(a)} disabled={a.isEssential || (!selected.has(a.key) && total >= max)} modeType={draft.modeType} />
                 ))}
-              </Card>
+              </View>
             </View>
           );
         })
@@ -277,7 +285,7 @@ export function AppPickerStep({ draft, setDraft }: StepProps) {
   );
 }
 
-function AppRow({ app, selected, onPress, disabled, modeType }: { app: InstalledApp; selected: boolean; onPress: () => void; disabled: boolean; modeType: ModeType }) {
+function AppRow({ app, selected, onPress, disabled }: { app: InstalledApp; selected: boolean; onPress: () => void; disabled: boolean; modeType: ModeType }) {
   const p = usePalette();
   return (
     <Pressable
@@ -286,24 +294,30 @@ function AppRow({ app, selected, onPress, disabled, modeType }: { app: Installed
       accessibilityLabel={app.isEssential ? `${app.name}, always available` : app.name}
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: 10, opacity: disabled && !selected ? 0.5 : pressed ? 0.7 : 1 })}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing.lg,
+        paddingVertical: spacing.md + 2,
+        paddingHorizontal: spacing.xl - 4,
+        borderRadius: radius.lg,
+        backgroundColor: p.surface,
+        opacity: disabled && !selected ? 0.5 : pressed ? 0.75 : 1,
+        transform: [{ scale: pressed ? 0.985 : 1 }],
+      })}
     >
       {app.iconUri ? (
-        <Image source={{ uri: app.iconUri }} style={{ width: 36, height: 36, borderRadius: 9 }} accessibilityIgnoresInvertColors />
+        <Image source={{ uri: app.iconUri }} style={{ width: 44, height: 44, borderRadius: 22 }} accessibilityIgnoresInvertColors />
       ) : (
-        <View style={{ width: 36, height: 36, borderRadius: 9, backgroundColor: p.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
-          <Text style={[type.h3, { color: p.textSecondary }]}>{app.name.slice(0, 1)}</Text>
+        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: p.surfaceAlt, alignItems: 'center', justifyContent: 'center' }}>
+          <Text style={[type.h3, { color: p.text }]}>{app.name.slice(0, 1)}</Text>
         </View>
       )}
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: p.text }]}>{app.name}</Text>
-        {app.isEssential ? <Text style={[type.small, { color: p.textMuted }]}>Essential · always available</Text> : null}
+        <Text style={[type.h3, { fontSize: 17, color: p.text }]}>{app.name}</Text>
+        {app.isEssential ? <Text style={[type.small, { color: p.textSecondary }]}>Essential · always available</Text> : null}
       </View>
-      <Ionicons
-        name={app.isEssential ? 'lock-closed' : selected ? 'checkmark-circle' : 'ellipse-outline'}
-        size={24}
-        color={app.isEssential ? p.textMuted : selected ? (modeType === 'BLOCK' ? p.danger : p.success) : p.textMuted}
-      />
+      <Checkbox checked={selected} locked={app.isEssential} />
     </Pressable>
   );
 }
@@ -411,31 +425,31 @@ export function WebsiteStep({ draft, setDraft }: StepProps) {
                 onSubmitEditing={() => add(input)}
               />
             </View>
-            <Button label="Add" onPress={() => add(input)} disabled={!input.trim()} style={{ marginTop: 22 }} />
+            <Button label="Add" onPress={() => add(input)} disabled={!input.trim()} style={{ marginTop: 30, minHeight: 56 }} />
           </Row>
           {message ? <Banner tone={message.tone} text={message.text} /> : null}
 
-          <Text style={[type.caption, { color: p.textSecondary, marginBottom: spacing.sm }]}>Suggestions</Text>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: spacing.md }}>
+          <Text style={[type.label, { fontSize: 15, color: p.text, marginBottom: spacing.sm }]}>Suggestions</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.xl }}>
             {SUGGESTED_WEBSITES.filter((s) => !draft.websites.includes(s)).map((s) => (
               <Chip key={s} label={s} icon="add" onPress={() => add(s)} />
             ))}
           </View>
 
-          {draft.websites.length > 5 ? <SearchBox value={filter} onChange={setFilter} placeholder="Search added websites" /> : null}
+          {draft.websites.length > 5 ? <SearchField value={filter} onChange={setFilter} placeholder="Search added websites" style={{ marginBottom: spacing.md }} /> : null}
 
           {draft.websites.length === 0 ? (
             <EmptyState icon="globe-outline" title="No websites yet" body={draft.modeType === 'BLOCK' ? 'Add sites like youtube.com or reddit.com.' : 'Add the sites you need, like wikipedia.org.'} />
           ) : (
-            <Card style={{ paddingVertical: 4 }}>
+            <ListGroup>
               {shown.map((d) => (
-                <Row key={d} style={{ paddingVertical: 8 }}>
-                  <Ionicons name="globe-outline" size={18} color={p.textSecondary} />
-                  <Text style={[type.body, { color: p.text, flex: 1 }]}>{d}</Text>
+                <Row key={d} style={{ paddingVertical: 10 }} gap={spacing.md}>
+                  <Ionicons name="globe-outline" size={19} color={p.text} />
+                  <Text style={[type.h3, { fontSize: 17, color: p.text, flex: 1 }]}>{d}</Text>
                   <IconButton icon="close-circle" label={`Remove ${d}`} onPress={() => remove(d)} />
                 </Row>
               ))}
-            </Card>
+            </ListGroup>
           )}
 
           {draft.modeType === 'ALLOW' && draft.websites.length > 0 && !hasBrowser ? (
@@ -446,24 +460,6 @@ export function WebsiteStep({ draft, setDraft }: StepProps) {
           ) : null}
         </>
       )}
-    </View>
-  );
-}
-
-function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
-  const p = usePalette();
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: p.surface, borderRadius: radius.md, borderWidth: 1, borderColor: p.border, paddingHorizontal: spacing.md, minHeight: 44, marginBottom: spacing.sm }}>
-      <Ionicons name="search" size={18} color={p.textMuted} />
-      <TextInput
-        accessibilityLabel={placeholder}
-        placeholder={placeholder}
-        placeholderTextColor={p.textMuted}
-        value={value}
-        onChangeText={onChange}
-        autoCapitalize="none"
-        style={[type.body, { flex: 1, color: p.text }]}
-      />
     </View>
   );
 }
@@ -479,7 +475,7 @@ export function RulesPreview({ draft, issues, targetCount, max }: { draft: ModeD
     <View style={{ gap: spacing.md }}>
       <Card>
         <Row gap={spacing.md}>
-          <ModeIcon icon={draft.icon} colour={draft.colour} size={52} />
+          <ModeIcon icon={draft.icon} colour={draft.colour} size={56} />
           <View style={{ flex: 1 }}>
             <Text style={[type.h2, { color: p.text }]}>{draft.name || 'Untitled mode'}</Text>
             {draft.description ? <Body muted small>{draft.description}</Body> : null}
@@ -495,16 +491,16 @@ export function RulesPreview({ draft, issues, targetCount, max }: { draft: ModeD
         <Text style={[type.h3, { color: p.text, marginBottom: spacing.sm }]}>What happens when this mode is on</Text>
         {isBlock ? (
           <>
-            <Rule icon="close-circle" colour={p.danger} text={draft.apps.length ? `${plural(draft.apps.length, 'app')} blocked` : 'No apps blocked'} />
-            <Rule icon="close-circle" colour={p.danger} text={draft.websites.length ? `${plural(draft.websites.length, 'website')} blocked, including subdomains` : 'No websites blocked'} />
-            <Rule icon="checkmark-circle" colour={p.success} text="Everything else stays available" />
+            <Rule icon="close-circle-outline" colour={p.text} text={draft.apps.length ? `${plural(draft.apps.length, 'app')} blocked` : 'No apps blocked'} />
+            <Rule icon="close-circle-outline" colour={p.text} text={draft.websites.length ? `${plural(draft.websites.length, 'website')} blocked, including subdomains` : 'No websites blocked'} />
+            <Rule icon="checkmark-circle-outline" colour={p.text} text="Everything else stays available" />
           </>
         ) : (
           <>
-            <Rule icon="checkmark-circle" colour={p.success} text={draft.apps.length ? `${plural(draft.apps.length, 'app')} allowed` : 'No extra apps allowed'} />
-            <Rule icon="checkmark-circle" colour={p.success} text={allowAll ? 'All websites allowed' : draft.websites.length ? `${plural(draft.websites.length, 'website')} allowed` : 'No websites allowed'} />
-            <Rule icon="checkmark-circle" colour={p.success} text="Essential system apps (Phone, Settings, OFFGRID) always allowed" />
-            <Rule icon="close-circle" colour={p.danger} text="Every other app blocked" />
+            <Rule icon="checkmark-circle-outline" colour={p.text} text={draft.apps.length ? `${plural(draft.apps.length, 'app')} allowed` : 'No extra apps allowed'} />
+            <Rule icon="checkmark-circle-outline" colour={p.text} text={allowAll ? 'All websites allowed' : draft.websites.length ? `${plural(draft.websites.length, 'website')} allowed` : 'No websites allowed'} />
+            <Rule icon="checkmark-circle-outline" colour={p.text} text="Essential system apps (Phone, Settings, OFFGRID) always allowed" />
+            <Rule icon="close-circle-outline" colour={p.text} text="Every other app blocked" />
           </>
         )}
       </Card>
@@ -536,8 +532,8 @@ export function RulesPreview({ draft, issues, targetCount, max }: { draft: ModeD
 function Rule({ icon, colour, text }: { icon: IconName; colour: string; text: string }) {
   const p = usePalette();
   return (
-    <Row style={{ paddingVertical: 4 }}>
-      <Ionicons name={icon} size={18} color={colour} />
+    <Row style={{ paddingVertical: 6 }} gap={spacing.md}>
+      <Ionicons name={icon} size={20} color={colour} />
       <Text style={[type.body, { color: p.text, flex: 1 }]}>{text}</Text>
     </Row>
   );

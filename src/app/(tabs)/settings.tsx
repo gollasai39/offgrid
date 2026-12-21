@@ -1,10 +1,10 @@
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import type { PlatformCapabilities } from '../../core/enforcement/EnforcementEngine';
 import { describeError } from '../../core/errors';
 import { COMMON_TIMEZONES } from '../../core/schedules/time';
-import { Badge, Banner, Body, Card, Chip, ListRow, Row, Screen, SectionHeader, SimulatedBanner, Title } from '../../ui/components';
+import { Badge, Banner, Card, Chip, ListGroup, ListRow, Row, Screen, SectionHeader, SimulatedBanner, Title } from '../../ui/components';
 import { relativeDate } from '../../ui/format';
 import { useOffgrid, useOffgridState } from '../../ui/OffgridProvider';
 import { spacing, type, usePalette } from '../../ui/theme';
@@ -41,59 +41,51 @@ export default function SettingsScreen() {
       {simulated ? <SimulatedBanner /> : null}
       {error ? <Banner tone="warning" text={error} /> : null}
 
-      <SectionHeader title="Focus protection" />
-      <Card style={{ paddingVertical: 4 }}>
-        <ListRow icon="lock-closed-outline" label="Strict Mode" value={settings.strictMode.enabled ? 'On' : 'Off'} onPress={() => router.push('/strict')} />
-        <ListRow icon="medkit-outline" label="Emergency unlocks" value={`${app.emergency.remaining()} left`} onPress={() => router.push('/emergency')} />
-        <ListRow icon="shield-checkmark-outline" label="Permissions" onPress={() => router.push('/permissions')} />
-      </Card>
+      <ListGroup>
+        <ListRow
+          icon={cloudSync ? 'cloud-outline' : 'person-outline'}
+          label="Account"
+          description={cloudSync ? `Last synced ${relativeDate(app.db.snapshot.lastSyncedAt).toLowerCase()}` : 'Stored on this device only'}
+        />
+        {cloudSync ? <ListRow icon="cloud-upload-outline" label={syncing ? 'Syncing…' : 'Sync now'} value={`${app.sync.pendingCount()} pending`} onPress={syncNow} /> : null}
+      </ListGroup>
+      {!cloudSync ? (
+        <Text style={[type.small, { color: p.textSecondary, marginTop: spacing.sm, paddingHorizontal: spacing.xs }]}>
+          Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to turn on cloud sync.
+        </Text>
+      ) : null}
 
-      <SectionHeader title="Timezone" />
-      <Card>
-        <Body muted small>
-          Schedules and daily insights use this timezone.
-        </Body>
-        <Row style={{ flexWrap: 'wrap', marginTop: spacing.sm }} gap={6}>
-          {COMMON_TIMEZONES.map((tz) => (
-            <Chip key={tz} label={tz} selected={settings.timezone === tz} onPress={() => app.setTimezone(tz).catch((e) => setError(describeError(e)))} />
-          ))}
-        </Row>
-      </Card>
+      <ListGroup style={{ marginTop: spacing.lg }}>
+        <ListRow icon="create-outline" label="My modes" value={String(app.db.snapshot.modes.length)} onPress={() => router.navigate({ pathname: '/routines', params: { tab: 'modes' } })} />
+        <ListRow icon="lock-closed-outline" label="Strict Mode" value={settings.strictMode.enabled ? 'On' : 'Off'} onPress={() => router.push('/strict')} />
+        <ListRow icon="medkit-outline" label="Emergency unlock" value={String(app.emergency.remaining())} onPress={() => router.push('/emergency')} />
+      </ListGroup>
+
+      <ListGroup style={{ marginTop: spacing.lg }}>
+        <ListRow icon="shield-checkmark-outline" label="Permissions" onPress={() => router.push('/permissions')} />
+        <ListRow icon="time-outline" label="Session history" value={String(app.db.snapshot.sessions.length)} onPress={() => router.push('/sessions')} />
+      </ListGroup>
 
       <SectionHeader title="Appearance" />
-      <Card>
-        <Row gap={6}>
-          {(['system', 'light', 'dark'] as const).map((t) => (
-            <Chip key={t} label={t[0].toUpperCase() + t.slice(1)} selected={settings.themePreference === t} onPress={() => app.setTheme(t)} />
-          ))}
-        </Row>
-      </Card>
+      <Row gap={spacing.sm}>
+        {(['system', 'light', 'dark'] as const).map((t) => (
+          <Chip key={t} label={t[0].toUpperCase() + t.slice(1)} selected={settings.themePreference === t} onPress={() => app.setTheme(t)} />
+        ))}
+      </Row>
 
-      <SectionHeader title="History and sync" />
-      <Card style={{ paddingVertical: 4 }}>
-        <ListRow icon="time-outline" label="Session history" value={String(app.db.snapshot.sessions.length)} onPress={() => router.push('/sessions')} />
-        <ListRow
-          icon={cloudSync ? 'cloud-upload-outline' : 'phone-portrait-outline'}
-          label={cloudSync ? (syncing ? 'Syncing…' : 'Sync now') : 'Stored on this device only'}
-          value={cloudSync ? `${app.sync.pendingCount()} pending` : undefined}
-          onPress={cloudSync ? syncNow : undefined}
-        />
-      </Card>
-      {cloudSync ? (
-        <Body muted small style={{ marginTop: 6 }}>
-          Last synced: {relativeDate(app.db.snapshot.lastSyncedAt)}
-        </Body>
-      ) : (
-        <Body muted small style={{ marginTop: 6 }}>
-          Add EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY to enable cloud sync.
-        </Body>
-      )}
+      <SectionHeader title="Timezone" />
+      <Text style={[type.small, { color: p.textSecondary, marginBottom: spacing.md }]}>Schedules and daily activity use this timezone.</Text>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm }}>
+        {COMMON_TIMEZONES.map((tz) => (
+          <Chip key={tz} label={tz} selected={settings.timezone === tz} onPress={() => app.setTimezone(tz).catch((e) => setError(describeError(e)))} />
+        ))}
+      </View>
 
       {caps ? (
         <>
           <SectionHeader title="What this device can enforce" />
           <Card>
-            <Row style={{ flexWrap: 'wrap', marginBottom: spacing.sm }} gap={6}>
+            <Row style={{ flexWrap: 'wrap', marginBottom: spacing.md }} gap={6}>
               <Badge label={`Platform: ${caps.platform}`} tone={caps.isSimulated ? 'simulated' : 'neutral'} />
               <Badge label={`Apps: ${caps.appBlocking.toLowerCase()}`} />
               <Badge label={`Websites: ${caps.websiteBlocking.toLowerCase()}`} />
@@ -101,9 +93,10 @@ export default function SettingsScreen() {
               <Badge label={`NFC: ${caps.nfc.toLowerCase()}`} />
             </Row>
             {caps.limitations.map((l) => (
-              <Text key={l} style={[type.small, { color: p.textSecondary, marginTop: 4 }]}>
-                • {l}
-              </Text>
+              <Row key={l} gap={10} style={{ alignItems: 'flex-start', marginTop: 6 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: p.textSecondary, marginTop: 8 }} />
+                <Text style={[type.small, { color: p.textSecondary, flex: 1 }]}>{l}</Text>
+              </Row>
             ))}
           </Card>
         </>
